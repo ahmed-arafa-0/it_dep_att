@@ -175,70 +175,15 @@ class _VerificationScreenState extends State<VerificationScreen> {
     if (_isDisposed || !mounted) return;
 
     try {
-      var session = Supabase.instance.client.auth.currentSession;
-
-      if (session == null) {
-        final prefs = await SharedPreferences.getInstance();
-        final email = prefs.getString('user_email');
-        final userId = prefs.getString('user_id');
-
-        if (email != null && userId != null) {
-          final credResponse = await Supabase.instance.client
-              .from('employee_credentials')
-              .select('plain_password')
-              .eq('id', userId)
-              .maybeSingle();
-
-          if (credResponse != null) {
-            final authResponse = await Supabase.instance.client.auth
-                .signInWithPassword(
-                  email: email,
-                  password: credResponse['plain_password'],
-                );
-            session = authResponse.session;
-          }
-        }
-      }
-
-      if (session == null) {
-        final prefs = await SharedPreferences.getInstance();
-        final adminId = prefs.getString('user_id');
-        if (adminId == null) {
-          throw Exception('Not authenticated');
-        }
-
-        await Supabase.instance.client
-            .from('attendance')
-            .update({
-              'is_verified': true,
-              'verification_status': status,
-              'verified_by': adminId,
-              'verified_at': DateTime.now().toIso8601String(),
-            })
-            .eq('id', record.id);
-
-        await Supabase.instance.client.from('verifications').insert({
-          'attendance_id': record.id,
-          'verified_by': adminId,
-          'status': status,
-          'notes': notes,
-        });
-
-        if (!_isDisposed && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Attendance ${status == 'approved' ? 'approved' : 'rejected'}!',
-              ),
-              backgroundColor: status == 'approved'
-                  ? Colors.green
-                  : Colors.orange,
-            ),
-          );
-        }
-
-        await _loadVerifications();
-        return;
+      // The app doesn't use Supabase Auth sessions for identity -- no
+      // fallback attempt at a real Supabase Auth session here (this used
+      // to try re-establishing one via auth.signInWithPassword using the
+      // stored plain password, the same dual-auth pattern removed from
+      // AuthRepository.login()). The admin's id lives in local prefs.
+      final prefs = await SharedPreferences.getInstance();
+      final adminId = prefs.getString('user_id');
+      if (adminId == null) {
+        throw Exception('Not authenticated');
       }
 
       await Supabase.instance.client
@@ -246,21 +191,21 @@ class _VerificationScreenState extends State<VerificationScreen> {
           .update({
             'is_verified': true,
             'verification_status': status,
-            'verified_by': session.user.id,
+            'verified_by': adminId,
             'verified_at': DateTime.now().toIso8601String(),
           })
           .eq('id', record.id);
 
       await Supabase.instance.client.from('verifications').insert({
         'attendance_id': record.id,
-        'verified_by': session.user.id,
+        'verified_by': adminId,
         'status': status,
         'notes': notes,
       });
 
       await Supabase.instance.client.from('audit_logs').insert({
         'action_type': 'VERIFY_ATTENDANCE',
-        'employee_id': session.user.id,
+        'employee_id': adminId,
         'details': {
           'attendance_id': record.id,
           'employee': record.employeeName,

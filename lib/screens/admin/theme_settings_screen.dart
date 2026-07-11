@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import '../../cubits/theme/theme_cubit.dart';
+import '../../cubits/auth/auth_cubit.dart';
+import '../../cubits/auth/auth_state.dart';
 
 class ThemeSettingsScreen extends StatefulWidget {
   const ThemeSettingsScreen({super.key});
@@ -28,12 +30,12 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
 
   Future<void> _updateTheme(String theme) async {
     try {
-      final session = Supabase.instance.client.auth.currentSession;
-      if (session != null) {
+      final authState = context.read<AuthCubit>().state;
+      if (authState is AuthAuthenticated) {
         await Supabase.instance.client
             .from('profiles')
             .update({'theme_preference': theme})
-            .eq('id', session.user.id);
+            .eq('id', authState.profile.id);
       }
 
       // Applies immediately, app-wide -- no navigation trick needed.

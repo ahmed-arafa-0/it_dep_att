@@ -29,17 +29,30 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     });
 
     try {
-      await Supabase.instance.client.auth.updateUser(
-        UserAttributes(password: _newPasswordController.text),
-      );
+      // The app doesn't use Supabase Auth sessions/users for identity --
+      // there is no Supabase Auth session to call auth.updateUser() on
+      // (that call would fail with "Auth session missing" now that
+      // AuthRepository.login() no longer establishes one). The password
+      // itself lives in employee_credentials.plain_password, so update
+      // that directly, keyed off the profile already held by AuthCubit.
+      final currentState = context.read<AuthCubit>().state;
+      final profile = currentState is AuthMustChangePassword
+          ? currentState.profile
+          : null;
 
-      final user = Supabase.instance.client.auth.currentUser;
-      if (user != null) {
-        await Supabase.instance.client
-            .from('profiles')
-            .update({'must_change_password': false})
-            .eq('id', user.id);
+      if (profile == null) {
+        throw Exception('Session expired. Please log in again.');
       }
+
+      await Supabase.instance.client
+          .from('employee_credentials')
+          .update({'plain_password': _newPasswordController.text})
+          .eq('id', profile.id);
+
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'must_change_password': false})
+          .eq('id', profile.id);
 
       if (mounted) {
         // Route by actual role instead of always going to
@@ -47,13 +60,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         // which meant employees forced to change their password landed
         // on the admin dashboard). AuthGate in main.dart handles routing
         // once we emit AuthAuthenticated with the corrected profile.
-        final currentState = context.read<AuthCubit>().state;
-        if (currentState is AuthMustChangePassword) {
-          final updatedProfile = currentState.profile.copyWith(
-            mustChangePassword: false,
-          );
-          context.read<AuthCubit>().completePasswordChange(updatedProfile);
-        }
+        final updatedProfile = profile.copyWith(mustChangePassword: false);
+        context.read<AuthCubit>().completePasswordChange(updatedProfile);
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

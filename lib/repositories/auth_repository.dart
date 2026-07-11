@@ -49,16 +49,11 @@ class AuthRepository {
       );
     }
 
-    // Best-effort: also establish a real Supabase Auth session so RLS
-    // policies keyed to auth.uid() work. Non-fatal if it fails, since the
-    // app doesn't otherwise depend on it today -- but see TODO(security)
-    // in AuthCubit about this being a silent gap.
-    try {
-      await _client.auth.signInWithPassword(email: email, password: password);
-    } catch (_) {
-      // Intentionally ignored -- matches prior behavior.
-    }
-
+    // NOTE: login relies solely on the profiles/employee_credentials check
+    // above. There is deliberately no fallback attempt at a real Supabase
+    // Auth session (auth.signInWithPassword) -- the app does not use
+    // Supabase Auth sessions for identity anywhere; see AuthCubit/ProfileModel
+    // for the source of truth instead.
     final profile = ProfileModel.fromJson(profileResponse);
 
     final prefs = await SharedPreferences.getInstance();

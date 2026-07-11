@@ -179,46 +179,19 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      // Get user info from local storage
+      // Get user info from local storage. The app doesn't use Supabase
+      // Auth sessions for identity, so no fallback attempt at a real
+      // Supabase Auth session here (this used to try re-establishing one
+      // via auth.signInWithPassword using the stored plain password, the
+      // same dual-auth pattern removed from AuthRepository.login()).
       final prefs = await SharedPreferences.getInstance();
       final userId = prefs.getString('user_id');
-      final userEmail = prefs.getString('user_email');
 
-      if (userId == null || userEmail == null) {
+      if (userId == null) {
         throw Exception('User not logged in');
       }
 
-      // Get the plain password from credentials table
-      final credResponse = await Supabase.instance.client
-          .from('employee_credentials')
-          .select('plain_password')
-          .eq('id', userId)
-          .maybeSingle();
-
-      if (credResponse == null) {
-        throw Exception('Could not find user credentials');
-      }
-
-      // Try to sign in with Supabase Auth using the plain password
-      try {
-        final authResponse = await Supabase.instance.client.auth
-            .signInWithPassword(
-              email: userEmail,
-              password: credResponse['plain_password'],
-            );
-
-        if (authResponse.session == null) {
-          throw Exception('Could not create session');
-        }
-      } catch (authError) {
-        print(
-          '⚠️ Auth login failed, but continuing with local data: $authError',
-        );
-      }
-
-      // Get the current session (or use the user ID from local storage)
-      final session = Supabase.instance.client.auth.currentSession;
-      final submittedById = session?.user.id ?? userId;
+      final submittedById = userId;
 
       final dateStr = _selectedDate.toIso8601String().split('T').first;
 

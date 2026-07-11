@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/attendance_model.dart';
 
 class BulkActionsScreen extends StatefulWidget {
@@ -163,8 +164,11 @@ class _BulkActionsScreenState extends State<BulkActionsScreen> {
       setState(() => _isLoading = true);
 
       try {
-        final session = Supabase.instance.client.auth.currentSession;
-        if (session == null) {
+        // The app doesn't use Supabase Auth sessions for identity -- the
+        // logged-in admin's id lives in local prefs (set at login).
+        final prefs = await SharedPreferences.getInstance();
+        final adminId = prefs.getString('user_id');
+        if (adminId == null) {
           throw Exception('Not authenticated');
         }
 
@@ -177,7 +181,7 @@ class _BulkActionsScreenState extends State<BulkActionsScreen> {
               .update({
                 'is_verified': true,
                 'verification_status': status,
-                'verified_by': session.user.id,
+                'verified_by': adminId,
                 'verified_at': DateTime.now().toIso8601String(),
               })
               .eq('id', id);
@@ -187,7 +191,7 @@ class _BulkActionsScreenState extends State<BulkActionsScreen> {
         for (var record in _selectedRecords) {
           await Supabase.instance.client.from('verifications').insert({
             'attendance_id': record.id,
-            'verified_by': session.user.id,
+            'verified_by': adminId,
             'status': status,
             'notes': 'Bulk ${status == 'approved' ? 'approval' : 'rejection'}',
           });
@@ -196,7 +200,7 @@ class _BulkActionsScreenState extends State<BulkActionsScreen> {
         // Log the action
         await Supabase.instance.client.from('audit_logs').insert({
           'action_type': 'BULK_VERIFY',
-          'employee_id': session.user.id,
+          'employee_id': adminId,
           'details': {'count': _selectedRecords.length, 'status': status},
         });
 

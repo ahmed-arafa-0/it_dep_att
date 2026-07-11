@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../cubits/theme/theme_cubit.dart';
 import '../../cubits/auth/auth_cubit.dart';
+import '../../cubits/auth/auth_state.dart';
 import 'employee_management_screen.dart';
 import 'verification_screen.dart';
 import 'admin_calendar_screen.dart';
@@ -65,24 +66,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _loadUserData() async {
-    final session = Supabase.instance.client.auth.currentSession;
-    final prefs = await SharedPreferences.getInstance();
-
-    if (session != null) {
-      try {
-        final response = await Supabase.instance.client
-            .from('profiles')
-            .select()
-            .eq('id', session.user.id)
-            .single();
-
-        if (!_isDisposed && mounted) {
-          setState(() {
-            _userName = response['full_name'] ?? 'Admin';
-          });
-        }
-      } catch (e) {
-        debugPrint('Error loading user: $e');
+    // The app doesn't use Supabase Auth sessions for identity -- the
+    // logged-in profile already lives in AuthCubit (set at login /
+    // session restore), so read it from there instead of re-fetching by
+    // a currentSession.user.id that will never be set.
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthAuthenticated) {
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _userName = authState.profile.fullName;
+        });
       }
     }
   }
@@ -98,12 +91,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     await themeCubit.setTheme(newTheme);
 
     // Save to database
-    final session = Supabase.instance.client.auth.currentSession;
-    if (session != null) {
+    final authState = context.read<AuthCubit>().state;
+    if (authState is AuthAuthenticated) {
       await Supabase.instance.client
           .from('profiles')
           .update({'theme_preference': newTheme})
-          .eq('id', session.user.id);
+          .eq('id', authState.profile.id);
     }
 
     // Show feedback
@@ -401,14 +394,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.pop(dialogContext);
                 try {
                   final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-                  final session = Supabase.instance.client.auth.currentSession;
-                  if (session != null) {
+                  final authState = context.read<AuthCubit>().state;
+                  if (authState is AuthAuthenticated) {
                     await Supabase.instance.client
                         .from('attendance')
                         .update({
                           'is_verified': true,
                           'verification_status': 'approved',
-                          'verified_by': session.user.id,
+                          'verified_by': authState.profile.id,
                           'verified_at': DateTime.now().toIso8601String(),
                         })
                         .eq('date', today)
