@@ -25,10 +25,6 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String _userName = 'Admin';
-  String _userTheme = 'light';
-  bool _isDarkMode = false;
-
-  // Stats
   int _pendingVerifications = 0;
   int _totalEmployees = 0;
   int _presentToday = 0;
@@ -54,21 +50,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _loadTheme();
     _loadUserData();
     _fetchStats();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService().initialize(_triggerNotification);
-    });
-  }
-
-  Future<void> _loadTheme() async {
-    final prefs = await SharedPreferences.getInstance();
-    final theme = prefs.getString('theme_preference') ?? 'light';
-    setState(() {
-      _userTheme = theme;
-      _isDarkMode = theme == 'dark';
     });
   }
 
@@ -102,13 +88,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _toggleTheme() async {
-    final newTheme = _isDarkMode ? 'light' : 'dark';
-    final isDark = !_isDarkMode;
+    final themeCubit = context.read<ThemeCubit>();
+    final isDark = !themeCubit.isDark;
+    final newTheme = isDark ? 'dark' : 'light';
 
-    setState(() {
-      _isDarkMode = isDark;
-      _userTheme = newTheme;
-    });
+    // Apply immediately, app-wide -- this is what the AppBar/drawer below
+    // now read from too, so they can never drift out of sync with the
+    // rest of the app the way the old local _isDarkMode field could.
+    await themeCubit.setTheme(newTheme);
 
     // Save to database
     final session = Supabase.instance.client.auth.currentSession;
@@ -117,13 +104,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           .from('profiles')
           .update({'theme_preference': newTheme})
           .eq('id', session.user.id);
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('theme_preference', newTheme);
     }
-
-    // Apply immediately, app-wide.
-    context.read<ThemeCubit>().setTheme(newTheme);
 
     // Show feedback
     if (mounted) {
@@ -519,17 +500,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final themeColor = _isDarkMode ? Colors.blueGrey : Colors.blue;
+    final isDark = context.watch<ThemeCubit>().isDark;
+    final themeColor = isDark ? Colors.blueGrey : Colors.blue;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
-        backgroundColor: themeColor,
-        foregroundColor: Colors.white,
+        // No backgroundColor/foregroundColor override here -- this
+        // inherits from the central appBarTheme in main.dart, which is
+        // what actually keeps it in sync with light/dark mode no matter
+        // where the theme gets changed from.
         actions: [
           // Theme toggle button
           IconButton(
-            icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode),
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
             onPressed: _toggleTheme,
             tooltip: 'Toggle Theme',
           ),
@@ -1111,20 +1095,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     VoidCallback onTap,
   ) {
     return ActionChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: color,
-            ),
-          ),
-        ],
+      avatar: Icon(icon, size: 16, color: color),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: color,
+        ),
       ),
       onPressed: onTap,
       backgroundColor: color.withOpacity(0.1),
