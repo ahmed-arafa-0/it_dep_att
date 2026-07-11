@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../auth/login_screen.dart';
+import '../../cubits/theme/theme_cubit.dart';
+import '../../cubits/auth/auth_cubit.dart';
 import 'employee_management_screen.dart';
 import 'verification_screen.dart';
 import 'admin_calendar_screen.dart';
@@ -120,8 +122,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       await prefs.setString('theme_preference', newTheme);
     }
 
-    // Update main app theme using the global key
-    appKey.currentState?.toggleTheme(isDark);
+    // Apply immediately, app-wide.
+    context.read<ThemeCubit>().setTheme(newTheme);
 
     // Show feedback
     if (mounted) {
@@ -233,16 +235,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _logout() async {
-    await Supabase.instance.client.auth.signOut();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-
-    if (mounted) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginScreen()),
-      );
-    }
+    await context.read<AuthCubit>().logout();
+    // AuthGate (in main.dart) reacts to AuthUnauthenticated and shows
+    // LoginScreen automatically -- no manual navigation needed here.
   }
 
   void _handleHiddenTap() {
@@ -1153,9 +1148,4 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ],
     );
   }
-}
-
-// Helper extension to access MyApp state
-extension MyAppExtension on BuildContext {
-  _MyAppState? get myApp => MyApp.of(this);
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../admin/admin_dashboard_screen.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
+import '../../cubits/auth/auth_cubit.dart';
+import '../../cubits/auth/auth_state.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -41,10 +42,18 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       }
 
       if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const AdminDashboardScreen()),
-        );
+        // Route by actual role instead of always going to
+        // AdminDashboardScreen (the old code did this unconditionally,
+        // which meant employees forced to change their password landed
+        // on the admin dashboard). AuthGate in main.dart handles routing
+        // once we emit AuthAuthenticated with the corrected profile.
+        final currentState = context.read<AuthCubit>().state;
+        if (currentState is AuthMustChangePassword) {
+          final updatedProfile = currentState.profile.copyWith(
+            mustChangePassword: false,
+          );
+          context.read<AuthCubit>().completePasswordChange(updatedProfile);
+        }
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

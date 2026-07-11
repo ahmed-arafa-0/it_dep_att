@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../main.dart' show ThemeController;
+import '../../cubits/theme/theme_cubit.dart';
 
 class ThemeSettingsScreen extends StatefulWidget {
   const ThemeSettingsScreen({super.key});
@@ -22,14 +22,8 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _selectedTheme = prefs.getString('theme_preference') ?? 'light';
-      setState(() => _isLoading = false);
-    } catch (e) {
-      print('Error loading theme: $e');
-      setState(() => _isLoading = false);
-    }
+    _selectedTheme = context.read<ThemeCubit>().asString;
+    setState(() => _isLoading = false);
   }
 
   Future<void> _updateTheme(String theme) async {
@@ -42,11 +36,8 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
             .eq('id', session.user.id);
       }
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('theme_preference', theme);
-
-      // Apply immediately, app-wide — no navigation trick or re-login needed.
-      ThemeController.setTheme(theme);
+      // Applies immediately, app-wide -- no navigation trick needed.
+      await context.read<ThemeCubit>().setTheme(theme);
 
       setState(() => _selectedTheme = theme);
 

@@ -48,6 +48,23 @@ class ProfileModel {
     );
   }
 
+  ProfileModel copyWith({bool? mustChangePassword}) {
+    return ProfileModel(
+      id: id,
+      companyId: companyId,
+      fullName: fullName,
+      email: email,
+      role: role,
+      themePreference: themePreference,
+      specialThemeUser: specialThemeUser,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+      isActive: isActive,
+      excludeFromReports: excludeFromReports,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,

@@ -41,7 +41,7 @@ dependencies:
   flutter_dotenv: ^6.0.1
   
   # State Management
-  flutter_bloc: 
+  flutter_bloc: ^8.1.6
   equatable: ^2.0.5
   
   # UI & Helpers
@@ -58,7 +58,7 @@ dependencies:
   # For saving data locally
   shared_preferences: ^2.2.3
 
-  fl_chart: 
+  fl_chart: ^0.69.0
 
 dev_dependencies:
   flutter_test:

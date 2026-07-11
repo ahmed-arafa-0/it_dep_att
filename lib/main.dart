@@ -1,32 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
+import 'cubits/theme/theme_cubit.dart';
+import 'cubits/auth/auth_cubit.dart';
+import 'cubits/auth/auth_state.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/change_password_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/employee/employee_dashboard_screen.dart';
-import 'models/profile_model.dart';
-
-/// Global theme controller.
-///
-/// Any screen can flip the theme instantly by calling:
-///   ThemeController.setTheme('dark');   // or 'light'
-/// No need to log out / navigate away for it to take effect.
-class ThemeController {
-  ThemeController._();
-
-  static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.light);
-
-  static void setTheme(String preference) {
-    mode.value = preference == 'dark' ? ThemeMode.dark : ThemeMode.light;
-  }
-
-  static Future<void> loadSavedPreference() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('theme_preference') ?? 'light';
-    setTheme(saved);
-  }
-}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,9 +17,6 @@ void main() async {
     url: dotenv.env['SUPABASE_URL']!,
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
-  // Apply whatever theme was saved from the last session immediately,
-  // before the auth check even resolves.
-  await ThemeController.loadSavedPreference();
   runApp(const MyApp());
 }
 
@@ -46,18 +25,23 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: ThemeController.mode,
-      builder: (context, themeMode, _) {
-        return MaterialApp(
-          title: 'IT Department Attendance',
-          theme: _buildLightTheme(),
-          darkTheme: _buildDarkTheme(),
-          themeMode: themeMode,
-          home: const AuthWrapper(),
-          debugShowCheckedModeBanner: false,
-        );
-      },
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => ThemeCubit()..loadSavedPreference()),
+        BlocProvider(create: (_) => AuthCubit()..checkSavedSession()),
+      ],
+      child: BlocBuilder<ThemeCubit, ThemeMode>(
+        builder: (context, themeMode) {
+          return MaterialApp(
+            title: 'IT Department Attendance',
+            theme: _buildLightTheme(),
+            darkTheme: _buildDarkTheme(),
+            themeMode: themeMode,
+            home: const AuthGate(),
+            debugShowCheckedModeBanner: false,
+          );
+        },
+      ),
     );
   }
 
@@ -130,68 +114,29 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
-
-  @override
-  State<AuthWrapper> createState() => _AuthWrapperState();
-}
-
-class _AuthWrapperState extends State<AuthWrapper> {
-  bool _isLoading = true;
-  bool _isLoggedIn = false;
-  ProfileModel? _currentUser;
-  String _themePreference = 'light';
-
-  @override
-  void initState() {
-    super.initState();
-    _checkAuth();
-  }
-
-  Future<void> _checkAuth() async {
-    final prefs = await SharedPreferences.getInstance();
-    final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
-    final userId = prefs.getString('user_id');
-
-    if (isLoggedIn && userId != null) {
-      try {
-        final response = await Supabase.instance.client
-            .from('profiles')
-            .select()
-            .eq('id', userId)
-            .single();
-
-        _currentUser = ProfileModel.fromJson(response);
-        _isLoggedIn = true;
-        _themePreference = _currentUser!.themePreference;
-
-        await prefs.setString('user_role', _currentUser!.role);
-        await prefs.setString('theme_preference', _themePreference);
-        ThemeController.setTheme(_themePreference);
-      } catch (e) {
-        _isLoggedIn = false;
-        await prefs.setBool('is_logged_in', false);
-      }
-    } else {
-      _isLoggedIn = false;
-    }
-
-    setState(() => _isLoading = false);
-  }
+/// Replaces the old AuthWrapper StatefulWidget. Reacts to AuthCubit instead
+/// of managing its own _isLoading/_isLoggedIn/_currentUser fields.
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    if (_isLoggedIn && _currentUser != null) {
-      return _currentUser!.role == 'admin'
-          ? const AdminDashboardScreen()
-          : const EmployeeDashboardScreen();
-    } else {
-      return const LoginScreen();
-    }
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, state) {
+        if (state is AuthAuthenticated) {
+          return state.profile.role == 'admin'
+              ? const AdminDashboardScreen()
+              : const EmployeeDashboardScreen();
+        }
+        if (state is AuthMustChangePassword) {
+          return const ChangePasswordScreen();
+        }
+        if (state is AuthUnauthenticated) {
+          return const LoginScreen();
+        }
+        // AuthLoading / AuthSubmitting
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      },
+    );
   }
 }
