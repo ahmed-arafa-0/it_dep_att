@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../models/notification_model.dart';
 import 'dart:async';
+import 'dart:io';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -197,6 +198,56 @@ class NotificationService {
   // Force check (for testing or manual trigger)
   Future<void> forceCheck() async {
     await _checkNotification();
+  }
+
+  /// Tell the Windows hourly reminder task that TODAY's attendance has
+  /// been entered, so it stops popping up for the rest of today. Because
+  /// the flag file it writes always stores *today's* date, tomorrow's
+  /// first check naturally sees an unverified day again -- no extra
+  /// "reset" logic is needed on our side.
+  ///
+  /// Safe to call on any platform; it's a no-op off Windows.
+  Future<void> markTodayAttendanceVerified() async {
+    if (!Platform.isWindows) return;
+
+    try {
+      final scriptPath = await _findNotificationScript();
+      if (scriptPath == null) {
+        print('notification_manager.ps1 not found; skipping verify call.');
+        return;
+      }
+
+      final result = await Process.run('powershell.exe', [
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        scriptPath,
+        '-Action',
+        'verify',
+      ], runInShell: true);
+
+      if (result.exitCode != 0) {
+        print('notification_manager.ps1 verify exited with '
+            '${result.exitCode}: ${result.stderr}');
+      }
+    } catch (e) {
+      print('Error marking attendance verified for reminder script: $e');
+    }
+  }
+
+  Future<String?> _findNotificationScript() async {
+    final String exeDir = Directory.current.path;
+    final candidates = [
+      '$exeDir\\notification_manager.ps1',
+      '$exeDir\\..\\notification_manager.ps1',
+      if (Platform.environment['USERNAME'] != null)
+        'C:\\Users\\${Platform.environment['USERNAME']}'
+            '\\Desktop\\it_dep_att\\notification_manager.ps1',
+    ];
+    for (final path in candidates) {
+      if (File(path).existsSync()) return path;
+    }
+    return null;
   }
 
   // Check if there are pending verifications

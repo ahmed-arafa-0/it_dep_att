@@ -7,6 +7,27 @@ import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/employee/employee_dashboard_screen.dart';
 import 'models/profile_model.dart';
 
+/// Global theme controller.
+///
+/// Any screen can flip the theme instantly by calling:
+///   ThemeController.setTheme('dark');   // or 'light'
+/// No need to log out / navigate away for it to take effect.
+class ThemeController {
+  ThemeController._();
+
+  static final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.light);
+
+  static void setTheme(String preference) {
+    mode.value = preference == 'dark' ? ThemeMode.dark : ThemeMode.light;
+  }
+
+  static Future<void> loadSavedPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('theme_preference') ?? 'light';
+    setTheme(saved);
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: "assets/.env");
@@ -14,34 +35,29 @@ void main() async {
     url: dotenv.env['SUPABASE_URL']!,
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
+  // Apply whatever theme was saved from the last session immediately,
+  // before the auth check even resolves.
+  await ThemeController.loadSavedPreference();
   runApp(const MyApp());
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
-}
-
-class _MyAppState extends State<MyApp> {
-  bool _isDarkMode = false;
-
-  void toggleTheme(bool isDark) {
-    setState(() {
-      _isDarkMode = isDark;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'IT Department Attendance',
-      theme: _isDarkMode ? _buildDarkTheme() : _buildLightTheme(),
-      darkTheme: _buildDarkTheme(),
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      home: const AuthWrapper(),
-      debugShowCheckedModeBanner: false,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.mode,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          title: 'IT Department Attendance',
+          theme: _buildLightTheme(),
+          darkTheme: _buildDarkTheme(),
+          themeMode: themeMode,
+          home: const AuthWrapper(),
+          debugShowCheckedModeBanner: false,
+        );
+      },
     );
   }
 
@@ -152,6 +168,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
         await prefs.setString('user_role', _currentUser!.role);
         await prefs.setString('theme_preference', _themePreference);
+        ThemeController.setTheme(_themePreference);
       } catch (e) {
         _isLoggedIn = false;
         await prefs.setBool('is_logged_in', false);

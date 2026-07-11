@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../main.dart' show ThemeController;
 
 class ThemeSettingsScreen extends StatefulWidget {
   const ThemeSettingsScreen({super.key});
@@ -44,6 +45,9 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('theme_preference', theme);
 
+      // Apply immediately, app-wide — no navigation trick or re-login needed.
+      ThemeController.setTheme(theme);
+
       setState(() => _selectedTheme = theme);
 
       if (mounted) {
@@ -54,14 +58,6 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
             ),
             backgroundColor: Colors.green,
           ),
-        );
-      }
-
-      // Rebuild the app to apply theme
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const ThemeSettingsScreen()),
         );
       }
     } catch (e) {
@@ -134,7 +130,7 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Theme preference is saved to your account and will be applied on next login.',
+                            'Theme preference is saved to your account and applies immediately.',
                             style: TextStyle(fontSize: 13),
                           ),
                         ),

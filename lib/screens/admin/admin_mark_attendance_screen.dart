@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/notification_service.dart';
 
 class AdminMarkAttendanceScreen extends StatefulWidget {
   const AdminMarkAttendanceScreen({super.key});
@@ -338,6 +339,13 @@ class _AdminMarkAttendanceScreenState extends State<AdminMarkAttendanceScreen> {
             'verification_status': 'approved',
           });
         }
+      }
+
+      // If the admin just saved TODAY's attendance, stop the hourly
+      // Windows reminder from firing again for the rest of today.
+      final todayStr = DateTime.now().toIso8601String().split('T').first;
+      if (dateStr == todayStr) {
+        await NotificationService().markTodayAttendanceVerified();
       }
 
       if (!_isDisposed && mounted) {
